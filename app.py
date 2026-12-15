@@ -10,8 +10,8 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-MODEL_PATH = BASE_DIR / "models" / "hyderabad_house_price_model.pkl"
-DATA_PATH = BASE_DIR / "dataset" / "cleaned_data.csv"
+MODEL_PATH = BASE_DIR /  "hyderabad_house_price_model.pkl"
+DATA_PATH = BASE_DIR /  "cleaned_data.csv"
 
 
 # ==========================================

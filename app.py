@@ -8,10 +8,10 @@ from pathlib import Path
 # 1. PROJECT PATHS
 # ==========================================
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent
 
-MODEL_PATH = BASE_DIR /  "hyderabad_house_price_model.pkl"
-DATA_PATH = BASE_DIR /  "cleaned_data.csv"
+MODEL_PATH = BASE_DIR / "hyderabad_house_price_model.pkl"
+DATA_PATH = BASE_DIR / "cleaned_data.csv"
 
 
 # ==========================================
@@ -31,11 +31,21 @@ st.set_page_config(
 
 @st.cache_resource
 def load_model():
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"Model file not found: {MODEL_PATH}"
+        )
+
     return joblib.load(MODEL_PATH)
 
 
 @st.cache_data
 def load_data():
+
+    if not DATA_PATH.exists():
+        raise FileNotFoundError(
+            f"Dataset file not found: {DATA_PATH}"
+        )
 
     data = pd.read_csv(DATA_PATH)
 
@@ -55,23 +65,30 @@ def load_data():
         data["bedrooms"], errors="coerce"
     )
 
-    # Remove invalid area and bedroom records
+    data["price"] = pd.to_numeric(
+        data["price"], errors="coerce"
+    )
+
+    # Remove missing values
     data = data.dropna(
         subset=[
             "house_type",
             "location",
             "total_sqft",
             "bedrooms",
-            "type_house"
+            "type_house",
+            "price"
         ]
     )
 
+    # Remove invalid records
     data = data[
         (data["total_sqft"] > 0) &
-        (data["bedrooms"] > 0)
+        (data["bedrooms"] > 0) &
+        (data["price"] > 0)
     ].copy()
 
-    # Remove empty text categories
+    # Clean categorical columns
     for col in ["house_type", "location", "type_house"]:
         data[col] = data[col].astype(str).str.strip()
 
@@ -79,11 +96,12 @@ def load_data():
         (data["house_type"] != "") &
         (data["location"] != "") &
         (data["type_house"] != "")
-    ]
+    ].copy()
 
     return data
 
 
+# Load project files
 try:
     model = load_model()
     df = load_data()
@@ -116,7 +134,7 @@ if missing_columns:
     st.stop()
 
 if df.empty:
-    st.error("No valid property records found in the dataset.")
+    st.error("No valid property records found.")
     st.stop()
 
 
@@ -194,7 +212,6 @@ matching_df = location_df[
     location_df["type_house"] == type_house
 ].copy()
 
-
 if matching_df.empty:
     st.warning("No matching property records found.")
     st.stop()
@@ -221,8 +238,7 @@ matching_df = matching_df.dropna(
 matching_df = matching_df[
     (matching_df["total_sqft"] > 0) &
     (matching_df["bedrooms"] > 0)
-]
-
+].copy()
 
 if matching_df.empty:
     st.warning(
@@ -240,11 +256,9 @@ st.divider()
 
 st.subheader("Property Specifications")
 
-# Calculate area range
 min_sqft = float(matching_df["total_sqft"].min())
 max_sqft = float(matching_df["total_sqft"].max())
 
-# Get available bedroom counts
 available_bedrooms = sorted(
     matching_df["bedrooms"].astype(int).unique().tolist()
 )
@@ -326,6 +340,21 @@ if st.button(
 
     try:
 
+        # Check model feature compatibility if available
+        if hasattr(model, "feature_names_in_"):
+
+            expected_features = list(model.feature_names_in_)
+
+            if set(input_data.columns) != set(expected_features):
+                st.error(
+                    "Input features do not match model training features."
+                )
+                st.write("Expected:", expected_features)
+                st.write("Received:", input_data.columns.tolist())
+                st.stop()
+
+            input_data = input_data[expected_features]
+
         prediction = float(
             model.predict(input_data)[0]
         )
@@ -336,8 +365,7 @@ if st.button(
 
             st.warning(
                 "The model predicted a negative or zero price. "
-                "This is not a valid estimate. The selected "
-                "property may not be well represented by the model."
+                "Please check the property details and model."
             )
 
         else:
@@ -353,8 +381,7 @@ if st.button(
             )
 
             st.info(
-                "This is an estimated price, not a guaranteed "
-                "market value."
+                "This is an estimated price, not a guaranteed market value."
             )
 
             with st.expander("View Property Details"):
@@ -395,6 +422,8 @@ st.write("""
 - Pandas
 - NumPy
 - Scikit-learn
+- Matplotlib
+- Seaborn
 - Streamlit
 - Machine Learning
 """)
